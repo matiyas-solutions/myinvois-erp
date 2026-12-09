@@ -331,14 +331,20 @@ def company_data(invoice, sales_invoice_doc):
 		order_by="`tabAddress`.creation asc",
         ) 
 
-        if not address_list:
+        # Prefer the Company Address selected on the Sales Invoice
+        address = None
+        selected_address = sales_invoice_doc.get("company_address")
+        if selected_address and frappe.db.exists("Address", selected_address):
+            address = frappe.get_doc("Address", selected_address)
+        elif address_list:
+            address = address_list[0]  # Fallback: oldest company address
+
+        if not address:
             frappe.throw(
                 _(
                     "As per LHDN Regulation,Invoice requires a proper address. Please add your company address in the Address field."
                 )
             )
-
-        address = address_list[0]  # Select the first address only
 
         # Create PostalAddress Element
         post_add = ET.SubElement(party_, "cac:PostalAddress")
@@ -384,6 +390,8 @@ def company_data(invoice, sales_invoice_doc):
         cont_ct = ET.SubElement(party_, "cac:Contact")
 
         phone = address.get("phone")
+        if phone:
+            phone = re.sub(r"[\s\-()]", "", str(phone))
         ET.SubElement(cont_ct, "cbc:Telephone").text = (
             phone if not is_na(phone) else "60100000000"
         )
